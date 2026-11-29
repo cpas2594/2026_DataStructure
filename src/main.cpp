@@ -128,7 +128,7 @@ int main(int argc, char* argv[]) {
         readConsoleLine;  // 키보드 입력이면 한글이 깨지지 않는 방식으로 읽음
   }
 #endif
-  ConsoleUI ui(service, store, std::cin, std::cout, reader);
+  ConsoleUI ui(service, std::cin, std::cout, reader);
   ui.run();
   return 0;
 }
