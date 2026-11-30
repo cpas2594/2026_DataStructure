@@ -71,10 +71,7 @@ bool fileExists(const std::string& path) {
 
 // CSV 위치 찾기: 실행 인자 -> 현재 폴더 기준 data/ -> 빌드 때 기록한 프로젝트
 // data/
-std::string findCsvPath(int argc, char* argv[]) {
-  if (argc > 1) {
-    return argv[1];
-  }
+std::string findDefaultCsvPath() {
   const std::string local = std::string("data/") + kCsvFileName;
   if (fileExists(local)) {
     return local;
@@ -88,14 +85,17 @@ std::string findCsvPath(int argc, char* argv[]) {
 
 }  // namespace
 
-int main(int argc, char* argv[]) {
 #ifdef _WIN32
+int wmain(int argc, wchar_t* argv[]) {
   SetConsoleOutputCP(CP_UTF8);
   SetConsoleCP(CP_UTF8);
+#else
+int main(int argc, char* argv[]) {
 #endif
 
   // 1. CSV 로딩
-  const std::string path = findCsvPath(argc, argv);
+  const std::string path =
+      argc > 1 ? std::filesystem::path(argv[1]).u8string() : findDefaultCsvPath();
   const CsvLoadResult loaded = CsvLoader::loadFile(path);
   if (!loaded.ok) {
     std::cout << "[오류] " << loaded.error << '\n';

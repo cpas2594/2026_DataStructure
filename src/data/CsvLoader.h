@@ -36,6 +36,8 @@ struct CsvLoadResult {
 
 class CsvLoader {
  public:
+  enum class RecordError { None, InvalidQuote, UnterminatedQuote };
+
   // 반드시 있어야 하는 CSV 열 이름 (공식 데이터 OA-20338 기준)
   static constexpr const char* kColumnId = "기관ID";
   static constexpr const char* kColumnName = "기관명";
@@ -56,9 +58,9 @@ class CsvLoader {
   // 따옴표 안의 쉼표·줄바꿈, "" 이스케이프, CRLF/LF 줄끝을 처리
   // 반환: 레코드를 읽었으면 true, 더 읽을 것이 없으면 false
   // lineNumber: 다음에 읽을 줄 번호. 읽은 줄 수만큼 증가
-  // unterminatedQuote: 따옴표가 닫히지 않은 채 입력이 끝났으면 true
+  // error: 잘못된 따옴표 문법이나 닫히지 않은 따옴표를 기록
   static bool readRecord(std::istream& in, DynamicArray<std::string>& fields,
-                         std::size_t& lineNumber, bool& unterminatedQuote);
+                         std::size_t& lineNumber, RecordError& error);
 
   // "서울특별시 영등포구 63로 10, ..." -> "영등포구". 찾지 못하면 빈 문자열
   static std::string extractDistrict(const std::string& address);

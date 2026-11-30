@@ -139,28 +139,40 @@ std::string CsvLoader::extractDistrict(const std::string& address) {
 }
 
 bool CsvLoader::readRecord(std::istream& in, DynamicArray<std::string>& fields,
-                           std::size_t& lineNumber, bool& unterminatedQuote) {
+                           std::size_t& lineNumber, RecordError& error) {
   fields = DynamicArray<std::string>();
-  unterminatedQuote = false;
+  error = RecordError::None;
   if (in.peek() == std::char_traits<char>::eof()) {
     return false;
   }
 
   std::string field;
-  bool inQuotes = false;
+  // 따옴표로 시작하는 첫 열도 읽을 수 있도록 BOM을 구문 분석 전에 제거합니다.
+  if (lineNumber == 1) {
+    for (const char* byte = kUtf8Bom;
+         *byte != '\0' && in.peek() == static_cast<unsigned char>(*byte); ++byte) {
+      field += static_cast<char>(in.get());
+    }
+    if (field == kUtf8Bom) {
+      field.clear();
+    }
+  }
+
+  enum class FieldState { Start, Unquoted, Quoted, Closed };
+  FieldState state = field.empty() ? FieldState::Start : FieldState::Unquoted;
   int c;
   while ((c = in.get()) != std::char_traits<char>::eof()) {
     const char ch = static_cast<char>(c);
-    if (inQuotes) {
+    if (state == FieldState::Quoted) {
       if (ch == '"') {
         if (in.peek() == '"') {  // "" 는 따옴표 문자 하나
           in.get();
           field += '"';
         } else {
-          inQuotes = false;
+          state = FieldState::Closed;
         }
       } else {
-        if (ch == '\n') {  // 따옴표 안 줄바꿈은 값의 일부
+        if (ch == '\n' || (ch == '\r' && in.peek() != '\n')) {
           ++lineNumber;
         }
         field += ch;
@@ -168,11 +180,10 @@ bool CsvLoader::readRecord(std::istream& in, DynamicArray<std::string>& fields,
       continue;
     }
 
-    if (ch == '"') {
-      inQuotes = true;
-    } else if (ch == ',') {
+    if (ch == ',') {
       fields.push_back(field);
       field.clear();
+      state = FieldState::Start;
     } else if (ch == '\r' || ch == '\n') {
       if (ch == '\r' && in.peek() == '\n') {
         in.get();
@@ -180,13 +191,21 @@ bool CsvLoader::readRecord(std::istream& in, DynamicArray<std::string>& fields,
       ++lineNumber;
       fields.push_back(field);
       return true;
+    } else if (ch == '"' && state == FieldState::Start) {
+      state = FieldState::Quoted;
     } else {
+      if (ch == '"' || state == FieldState::Closed) {
+        error = RecordError::InvalidQuote;
+      }
       field += ch;
+      state = FieldState::Unquoted;
     }
   }
 
   // 마지막 줄에 줄바꿈이 없는 경우
-  unterminatedQuote = inQuotes;
+  if (state == FieldState::Quoted) {
+    error = RecordError::UnterminatedQuote;
+  }
   fields.push_back(field);
   ++lineNumber;
   return true;
@@ -195,20 +214,21 @@ bool CsvLoader::readRecord(std::istream& in, DynamicArray<std::string>& fields,
 CsvLoadResult CsvLoader::loadFromStream(std::istream& in) {
   CsvLoadResult result;
   std::size_t lineNumber = 1;
-  bool unterminated = false;
+  RecordError recordError = RecordError::None;
 
   // 1. 헤더 읽기
   DynamicArray<std::string> header;
-  if (!readRecord(in, header, lineNumber, unterminated)) {
+  if (!readRecord(in, header, lineNumber, recordError)) {
     result.error = "CSV 파일이 비어 있습니다.";
     return result;
   }
-  if (unterminated) {
+  if (recordError == RecordError::UnterminatedQuote) {
     result.error = "헤더의 따옴표가 닫히지 않았습니다.";
     return result;
   }
-  if (header.size() > 0 && header[0].compare(0, 3, kUtf8Bom) == 0) {
-    header[0] = header[0].substr(3);  // UTF-8 BOM 제거
+  if (recordError == RecordError::InvalidQuote) {
+    result.error = "헤더의 따옴표 문법이 잘못되었습니다.";
+    return result;
   }
   for (std::size_t i = 0; i < header.size(); ++i) {
     header[i] = trim(header[i]);
@@ -266,17 +286,22 @@ CsvLoadResult CsvLoader::loadFromStream(std::istream& in) {
   DynamicArray<std::string> fields;
   while (true) {
     const std::size_t rowLine = lineNumber;
-    if (!readRecord(in, fields, lineNumber, unterminated)) {
+    if (!readRecord(in, fields, lineNumber, recordError)) {
       break;
     }
-    if (fields.size() == 1 && trim(fields[0]).empty() && !unterminated) {
+    if (fields.size() == 1 && trim(fields[0]).empty() &&
+        recordError == RecordError::None) {
       continue;  // 빈 줄은 데이터 행으로 세지 않음
     }
     ++result.dataRowCount;
 
-    if (unterminated) {
+    if (recordError == RecordError::UnterminatedQuote) {
       addSkipped(result, rowLine, "", "따옴표가 닫히지 않은 채 파일이 끝남");
       break;
+    }
+    if (recordError == RecordError::InvalidQuote) {
+      addSkipped(result, rowLine, "", "따옴표 문법이 잘못됨");
+      continue;
     }
     if (fields.size() != columnCount) {
       addSkipped(result, rowLine, "",

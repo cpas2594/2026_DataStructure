@@ -18,7 +18,43 @@ void requireTrue(bool ok, const char* expression, const char* file, int line) {
 }
 #define CHECK(expression) requireTrue(static_cast<bool>(expression), #expression, __FILE__, __LINE__)
 
+namespace {
+struct TrackedValue {
+    static inline int alive = 0;
+    static inline int copiesUntilFailure = -1;
+
+    TrackedValue() { ++alive; }
+    TrackedValue(const TrackedValue&) {
+        if (copiesUntilFailure >= 0 && copiesUntilFailure-- == 0) {
+            throw std::runtime_error("copy failed");
+        }
+        ++alive;
+    }
+    ~TrackedValue() { --alive; }
+};
+
+void testFailedCopy() {
+    {
+        HashTable<TrackedValue> table;
+        TrackedValue value;
+        CHECK(table.insert("first", value));
+        CHECK(table.insert("second", value));
+        TrackedValue::copiesUntilFailure = 1;
+        bool failed = false;
+        try {
+            HashTable<TrackedValue> copy(table);
+        } catch (const std::runtime_error&) {
+            failed = true;
+        }
+        CHECK(failed && TrackedValue::alive == 3);
+        CHECK(table.size() == 2 && table.contains("first") && table.contains("second"));
+    }
+    CHECK(TrackedValue::alive == 0);
+}
+}  // namespace
+
 int main() {
+    testFailedCopy();
     HashTable<int> table;
     CHECK(table.empty());
     CHECK(table.find("없는병원") == nullptr);
