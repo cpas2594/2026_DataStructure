@@ -246,9 +246,27 @@ void testRealFile() {
 
 }  // namespace
 
+void testInvalidQuotes() {
+  const std::string fields = ",서울특별시 중구 1,종합병원,지역응급의료센터,1,";
+  const std::string tail = ",02-1,02-2,37.5\r\n";
+  const auto result = loadText(
+      "\xEF\xBB\xBF\"기관ID\"" + kHeader.substr(kHeader.find(',')) +
+      "A1" + fields + "\"병원\"x" + tail +
+      "A2" + fields + "병\"원" + tail +
+      "A3" + fields + "\"정상병원\"" + tail);
+  CHECK(result.ok && result.dataRowCount == 3);
+  CHECK(result.hospitals.size() == 1 && result.hospitals[0].id == "A3");
+  CHECK(result.skipped.size() == 2 && hasReason(result, "따옴표 문법"));
+  CHECK(result.skipped[0].lineNumber == 2 && result.skipped[1].lineNumber == 3);
+  const auto badHeader = loadText("\"기관ID\"x" + kHeader.substr(kHeader.find(',')));
+  CHECK(!badHeader.ok);
+  CHECK(badHeader.error.find("따옴표 문법") != std::string::npos);
+}
+
 int main() {
   try {
     testParsingRules();
+    testInvalidQuotes();
     testValidation();
     testCrlfLineNumbers();
     testFatalErrors();

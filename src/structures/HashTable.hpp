@@ -14,9 +14,8 @@ public:
                                                : initialBucketCount),
           buckets_(new Node*[bucketCount_]()), count_(0) {}
 
-    HashTable(const HashTable& other)
-        : bucketCount_(other.bucketCount_), buckets_(new Node*[bucketCount_]()),
-          count_(0) {
+    // 위임 생성이 끝난 뒤 삽입에 실패하면 소멸자가 부분 복사본을 정리합니다.
+    HashTable(const HashTable& other) : HashTable(other.bucketCount_) {
         for (std::size_t i = 0; i < other.bucketCount_; ++i) {
             for (const Node* node = other.buckets_[i]; node != nullptr;
                  node = node->next) {

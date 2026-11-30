@@ -28,6 +28,9 @@ target_include_directories(emergency_search PRIVATE
 # CSV를 현재 폴더에서 못 찾을 때 쓰는 프로젝트 data 폴더 경로 (한글 파일명은 코드에서 붙임)
 target_compile_definitions(emergency_search PRIVATE
     EMERGENCY_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+if(MINGW)
+    target_link_options(emergency_search PRIVATE -municode)
+endif()
 
 # 컴파일러는 사용자의 환경에서 선택합니다. 설치 경로를 고정하지 않습니다.
 if(MSVC)
@@ -70,6 +73,15 @@ if(BUILD_TESTS)
     # 실제 CSV 검사용: 한글 파일명은 코드에서 붙이고, 여기서는 폴더 경로만 넘김
     target_compile_definitions(test_csv_loader PRIVATE
         EMERGENCY_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    add_project_test(test_integration tests/test_integration.cpp
+        src/data/CsvLoader.cpp src/data/HospitalStore.cpp src/search/SearchEngine.cpp
+        src/search/SearchService.cpp src/search/HospitalFilter.cpp
+        src/ui/ConsoleUI.cpp src/ui/ResultPrinter.cpp)
+    target_compile_definitions(test_integration PRIVATE
+        EMERGENCY_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    add_test(NAME test_cli_csv_path COMMAND emergency_search
+        "${CMAKE_CURRENT_SOURCE_DIR}/data/서울시 응급실 위치정보.csv")
+    set_tests_properties(test_cli_csv_path PROPERTIES TIMEOUT 10)
 
     add_project_executable(bench_search tools/bench_search.cpp
         src/data/HospitalStore.cpp src/search/SearchEngine.cpp)
