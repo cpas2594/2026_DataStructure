@@ -1,4 +1,15 @@
 #pragma once
 
-// 역할: 병원 한 곳의 정보를 표현하는 공통 자료형.
-// TODO: HPID, 병원명, 자치구, 병원 종류, 응급의료기관 종류, 주소, 전화번호 정의.
+#include <string>
+
+struct Hospital {
+    std::string id;
+    std::string name;
+    std::string district;
+    std::string hospitalType;
+    std::string emergencyType;
+    std::string address;
+    std::string phone;
+    std::string emergencyPhone;
+    bool emergencyRoomOpen = false;
+};

@@ -1,5 +1,47 @@
 #pragma once
 
-// 역할: 병원 원본 배열과 검색 인덱스를 소유하는 저장소의 선언.
-// TODO: 병원 배열, HPID -> 배열 인덱스, 병원명 -> HPID 목록 구조 선언.
-// 검색 결과를 전달할 배열 인덱스 목록의 공통 타입도 구현 전에 확정합니다.
+#include "model/Hospital.h"
+#include "search/SearchEngine.h"
+
+#include <cstddef>
+#include <string>
+#include "structures/DynamicArray.hpp"
+
+using HospitalIndexList = DynamicArray<std::size_t>;
+
+struct DuplicateRecord {
+    std::string id;
+    std::string name;
+    std::size_t keptIndex;
+};
+
+class HospitalStore {
+public:
+    HospitalStore() = default;
+
+    bool add(const Hospital& hospital);
+
+    std::size_t addAll(const DynamicArray<Hospital>& hospitals);
+
+    const Hospital* findById(const std::string& id) const;
+
+    HospitalIndexList findByName(const std::string& name) const;
+
+    DynamicArray<Hospital> toHospitals(const HospitalIndexList& indexes) const;
+
+    std::size_t size() const { return hospitals_.size(); }
+    bool empty() const { return hospitals_.empty(); }
+
+    const DynamicArray<Hospital>& hospitals() const { return hospitals_; }
+    const HospitalIdIndex& idIndex() const { return byId_; }
+    const HospitalNameIndex& nameIndex() const { return byName_; }
+    const DynamicArray<DuplicateRecord>& duplicates() const { return duplicates_; }
+
+    SearchEngine makeSearchEngine() const;
+
+private:
+    DynamicArray<Hospital> hospitals_;
+    HospitalIdIndex byId_;
+    HospitalNameIndex byName_;
+    DynamicArray<DuplicateRecord> duplicates_;
+};
